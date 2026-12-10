@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Percept aDBS</title>
+<style>
+:root{--ink:#2E2E2E;--quiet:#7A7A7A;--line:#D9DEE3;--teal:#2A9D9B;--blue:#2B5C8A;--red:#B0413E;--bg:#F6F8F9}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;gap:16px;align-items:center;padding:12px 24px;background:#fff;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0 auto 0 0}main{max-width:1280px;margin:0 auto;padding:16px 24px 60px}
+section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px 20px;margin-bottom:16px}
+h2{font-size:15px;margin:0 0 12px}label{font-size:12px;color:var(--quiet);display:block}
+input,select{font:inherit;padding:5px 7px;border:1px solid #C5CCD3;border-radius:5px;background:#fff}
+input[type=number]{width:80px}button{font:inherit;padding:7px 14px;border:0;border-radius:6px;background:var(--blue);color:#fff;cursor:pointer}
+button.sec{background:#E7ECF0;color:var(--ink)}button:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 16px}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:12px;color:var(--quiet);font-weight:normal}.muted{color:var(--quiet);font-size:12px}.warn{color:var(--red)}
+#drop{border:2px dashed #B8C2CC;border-radius:8px;padding:28px;text-align:center;color:var(--quiet)}#drop.on{border-color:var(--teal);color:var(--teal)}
+.hemis{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{border:1px solid var(--line);border-radius:8px;padding:12px}
+.vals{display:grid;grid-template-columns:auto 90px auto;gap:6px 10px;align-items:center;font-size:13px}
+.vals .pick{padding:3px 8px;font-size:12px}.vals .pick.on{background:var(--red)}
+svg.plot{width:100%;height:240px;cursor:crosshair}iframe{width:100%;height:780px;border:1px solid var(--line);border-radius:6px}
+.busy{position:fixed;inset:0;background:rgba(255,255,255,.7);display:none;align-items:center;justify-content:center;font-size:16px}
+</style></head><body>
+<header><h1 data-t="title"></h1>
+<label><span data-t="lang"></span> <select id="lang"><option value="de">Deutsch</option><option value="fr">Français</option><option value="en">English</option></select></label>
+<label><span data-t="root"></span> <input id="root" size="42"></label><button class="sec" id="saveRoot" data-t="set"></button>
+<button class="sec" id="openRoot" data-t="openfolder"></button></header>
+<main>
+<section><h2 data-t="s1"></h2>
+<div id="drop"><span data-t="drop"></span><br><br><input type="file" id="file" accept=".json"></div>
+<p class="muted"><span data-t="orOpen"></span> <select id="existing"><option value=""></option></select></p></section>
+
+<section id="s2" hidden><h2 data-t="s2"></h2>
+<div class="grid">
+<div><label data-t="patient"></label><select id="sub"></select><div class="muted" id="pname"></div></div>
+<div><label data-t="ses"></label><input id="ses" list="sesList" size="8"><datalist id="sesList"></datalist><div class="muted" id="sesHint"></div></div>
+<div><label data-t="ldopa_mg"></label><input id="ldopa_mg" type="number"></div>
+<div><label data-t="ldopa_min"></label><input id="ldopa_min" type="number"></div>
+<div><label data-t="washout_h"></label><input id="washout_h" type="number"></div>
+<div><label data-t="dbs_min"></label><input id="dbs_min" type="number"></div>
+<div><label data-t="examiner"></label><input id="examiner"></div>
+<div><label data-t="note"></label><input id="note"></div></div>
+<p class="muted" id="stimInfo"></p>
+<table><thead><tr><th data-t="rec"></th><th data-t="chan"></th><th>s</th><th>mA</th><th></th><th data-t="cond"></th><th data-t="task"></th><th data-t="move"></th><th data-t="clin"></th></tr></thead><tbody id="recs"></tbody></table>
+<datalist id="tasks"><option>Rest</option><option>Ramping</option><option>UPDRS</option></datalist>
+<p><button id="save" data-t="save"></button></p></section>
+
+<section id="s3" hidden><h2 data-t="s3"></h2><p class="muted" data-t="clickHelp"></p>
+<div class="hemis" id="hemis"></div>
+<p><button id="apply" data-t="apply"></button> <button class="sec" id="openFig" data-t="openfig"></button></p>
+<iframe id="pdf"></iframe></section>
+</main><div class="busy" id="busy">…</div>
+<script>
+const TX={de:{title:"Percept aDBS – Auswertung",lang:"Sprache",root:"BIDS-Ordner",set:"Übernehmen",openfolder:"Ordner öffnen",s1:"1  JSON laden",drop:"Percept-JSON hierher ziehen oder auswählen",orOpen:"oder bestehenden Zeitpunkt öffnen:",s2:"2  Patientin, Zeitpunkt und Konditionen",patient:"Patientin",ses:"Zeitpunkt (ses)",ldopa_mg:"L-Dopa-Dosis (mg)",ldopa_min:"Zeit seit L-Dopa (min)",washout_h:"Ohne L-Dopa seit (h)",dbs_min:"DBS ON/OFF seit (min)",examiner:"Untersucherin",note:"Bemerkung",rec:"Aufnahme",chan:"Kanäle",cond:"Kondition",task:"Aufgabe",move:"Bewegung",clin:"Wirkung / Nebenwirkung (mA), Art",save:"Speichern und auswerten",s3:"3  Prüfen und korrigieren",clickHelp:"Wert wählen (Knopf), dann ins Spektrum klicken oder Zahl eintragen; danach „Übernehmen“. In der PDF steht nur der gültige Wert als Markierung.",apply:"Übernehmen und PDF neu erstellen",openfig:"Abbildungsordner öffnen",new:"neu",skip:"verwerfen",peak:"Beta-Peak (Hz)",dbs:"DBS-resp. (Hz)",med:"Med-resp. (Hz)",gamma:"Gamma ab (mA, 0 = keins)",lower:"Untere Schwelle",upper:"Obere Schwelle",months:"Monate seit Implantation",L:"Links",R:"Rechts",err:"Fehler"},
+fr:{title:"Percept aDBS – analyse",lang:"Langue",root:"Dossier BIDS",set:"Appliquer",openfolder:"Ouvrir le dossier",s1:"1  Charger le JSON",drop:"Glisser le JSON Percept ici ou le choisir",orOpen:"ou ouvrir un temps existant :",s2:"2  Patiente, temps et conditions",patient:"Patiente",ses:"Temps (ses)",ldopa_mg:"Dose L-dopa (mg)",ldopa_min:"Depuis L-dopa (min)",washout_h:"Sans L-dopa depuis (h)",dbs_min:"DBS ON/OFF depuis (min)",examiner:"Examinatrice",note:"Remarque",rec:"Enregistrement",chan:"Canaux",cond:"Condition",task:"Tâche",move:"Mouvement",clin:"Effet / effet secondaire (mA), type",save:"Enregistrer et analyser",s3:"3  Vérifier et corriger",clickHelp:"Choisir la valeur (bouton), puis cliquer dans le spectre ou saisir le nombre; ensuite « Appliquer ». Le PDF montre seulement la valeur retenue.",apply:"Appliquer et recréer le PDF",openfig:"Ouvrir le dossier des figures",new:"nouvelle",skip:"ignorer",peak:"Pic bêta (Hz)",dbs:"Rép. DBS (Hz)",med:"Rép. méd. (Hz)",gamma:"Gamma dès (mA, 0 = aucun)",lower:"Seuil inférieur",upper:"Seuil supérieur",months:"mois depuis l’implantation",L:"Gauche",R:"Droite",err:"Erreur"},
+en:{title:"Percept aDBS – analysis",lang:"Language",root:"BIDS folder",set:"Apply",openfolder:"Open folder",s1:"1  Load JSON",drop:"Drop the Percept JSON here or choose it",orOpen:"or open an existing time point:",s2:"2  Patient, time point and conditions",patient:"Patient",ses:"Time point (ses)",ldopa_mg:"L-dopa dose (mg)",ldopa_min:"Since L-dopa (min)",washout_h:"Off L-dopa for (h)",dbs_min:"DBS ON/OFF for (min)",examiner:"Examiner",note:"Note",rec:"Recording",chan:"Channels",cond:"Condition",task:"Task",move:"Movement",clin:"Effect / side effect (mA), type",save:"Save and analyse",s3:"3  Check and correct",clickHelp:"Pick a value (button), then click in the spectrum or type the number; then “Apply”. The PDF shows only the valid value as a marker.",apply:"Apply and rebuild PDF",openfig:"Open figure folder",new:"new",skip:"discard",peak:"Beta peak (Hz)",dbs:"DBS-resp. (Hz)",med:"Med-resp. (Hz)",gamma:"Gamma from (mA, 0 = none)",lower:"Lower threshold",upper:"Upper threshold",months:"months since implant",L:"Left",R:"Right",err:"Error"}};
+const CONDS=["MedOffStimOff","MedOffStimOn","MedOnStimOff","MedOnStimOn","RampMedOff","RampMedOn","skip"];
+const COL={MedOffStimOff:["#3A3A3A",""],MedOffStimOn:["#2B5C8A","5 3"],MedOnStimOff:["#2A9D9B",""],MedOnStimOn:["#B0413E","5 3"]};
+const RAMP=["#14263F","#2B5C8A","#2A9D9B","#9FD6D4"];
+let L="de",UP=null,RES=null,pick={};const $=id=>document.getElementById(id);
+const t=k=>TX[L][k]||k;
+function label(c){return c==="skip"?t("skip"):c.startsWith("Ramp")?"Ramping Med "+(c.includes("Off")?"OFF":"ON"):"Med "+(c.startsWith("MedOff")?"OFF":"ON")+" / Stim "+(c.endsWith("Off")?"OFF":"ON")}
+function tr(){document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t))}
+async function api(path,body,raw){$("busy").style.display="flex";try{const r=await fetch(path,body===undefined?{}:{method:"POST",body:raw?body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error);return j}catch(e){alert(t("err")+": "+e.message);throw e}finally{$("busy").style.display="none"}}
+function mix(a,b,x){const p=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));const A=p(a),B=p(b);return"#"+A.map((v,i)=>Math.round(v+(B[i]-v)*x).toString(16).padStart(2,"0")).join("")}
+function rampCol(x){x=Math.max(0,Math.min(1,x))*3;const i=Math.min(2,Math.floor(x));return mix(RAMP[i],RAMP[i+1],x-i)}
+function plot(svg,series,x0,x1,marks,onclick){
+ const W=svg.clientWidth||520,H=240,m={l:42,r:10,t:10,b:28};svg.setAttribute("viewBox",`0 0 ${W} ${H}`);let ys=[];
+ series.forEach(s=>s.f.forEach((f,i)=>{if(f>=x0&&f<=x1&&s.p[i]>0)ys.push(Math.log10(s.p[i]))}));if(!ys.length){svg.innerHTML="";return}
+ const y0=Math.min(...ys),y1=Math.max(...ys),X=f=>m.l+(f-x0)/(x1-x0)*(W-m.l-m.r),Y=v=>H-m.b-(Math.log10(v)-y0)/(y1-y0||1)*(H-m.t-m.b);
+ let h=`<rect x="${X(13)}" y="${m.t}" width="${X(35)-X(13)}" height="${H-m.t-m.b}" fill="#EEF2F5"/>`;
+ for(let f=Math.ceil(x0/10)*10;f<=x1;f+=10)h+=`<text x="${X(f)}" y="${H-10}" font-size="11" text-anchor="middle" fill="#7A7A7A">${f}</text>`;
+ series.forEach(s=>{const pts=s.f.map((f,i)=>f>=x0&&f<=x1&&s.p[i]>0?`${X(f).toFixed(1)},${Y(s.p[i]).toFixed(1)}`:null).filter(Boolean).join(" ");h+=`<polyline points="${pts}" fill="none" stroke="${s.c}" stroke-width="${s.w||1.4}" stroke-dasharray="${s.d||""}"/>`});
+ marks.forEach((k,j)=>{if(k.x)h+=`<line x1="${X(k.x)}" x2="${X(k.x)}" y1="${m.t}" y2="${H-m.b}" stroke="${k.c}" stroke-dasharray="2 3"/><rect x="${X(k.x)+2}" y="${m.t+2+j*14}" width="92" height="13" fill="#fff" opacity=".85"/><text x="${X(k.x)+4}" y="${m.t+12+j*14}" font-size="11" fill="${k.c}">${k.l} ${(+k.x).toFixed(1)}</text>`});
+ h+=`<line x1="${m.l}" x2="${W-m.r}" y1="${H-m.b}" y2="${H-m.b}" stroke="#999"/>`;svg.innerHTML=h;
+ svg.onclick=e=>{const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)*W/r.width;const f=x0+(px-m.l)/(W-m.l-m.r)*(x1-x0);if(f>=x0&&f<=x1)onclick(Math.round(f*2)/2)}}
+async function loadCfg(){const c=await api("/api/config");$("root").value=c.root;L=c.lang||"de";$("lang").value=L;tr();const s=await api("/api/sessions");$("existing").innerHTML='<option value=""></option>'+s.map(x=>`<option>${x}</option>`).join("")}
+$("lang").onchange=async()=>{L=$("lang").value;tr();await api("/api/config",{lang:L});if(UP)showUpload(UP);if(RES)await refresh()};
+$("saveRoot").onclick=async()=>{await api("/api/config",{root:$("root").value});loadCfg()};
+$("openRoot").onclick=()=>api("/api/open",{});
+$("openFig").onclick=()=>RES&&api(`/api/open?p=derivatives/percept-report/${RES.sub}/ses-${RES.ses}/figures`,{});
+const drop=$("drop");["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("on")}));
+drop.addEventListener("dragleave",()=>drop.classList.remove("on"));drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("on");upload(e.dataTransfer.files[0])});
+$("file").onchange=e=>upload(e.target.files[0]);
+async function upload(f){if(!f)return;UP=await api("/api/upload?name="+encodeURIComponent(f.name),await f.arrayBuffer(),true);showUpload(UP)}
+function mini(m){const W=120,H=34,ys=m.p.map(v=>Math.log10(v)),a=Math.min(...ys),b=Math.max(...ys);return`<svg width="${W}" height="${H}"><polyline fill="none" stroke="#2B5C8A" points="${m.f.map((f,i)=>`${(f-2)/58*W},${H-(ys[i]-a)/(b-a||1)*H}`).join(" ")}"/></svg>`}
+function showUpload(u){$("s2").hidden=false;
+ $("sub").innerHTML=`<option value="${u.newsub}">${u.newsub} (${t("new")})</option>`+u.subs.map(s=>`<option ${s===u.matched?"selected":""}>${s}</option>`).join("");
+ $("pname").textContent=u.name;$("ses").value=u.ses;$("sesHint").textContent=u.months!=null?`${u.months} ${t("months")}`:"";
+ $("sesList").innerHTML=[1,3,6,12,24,36,48,60].map(m=>`<option>${m}MFU</option>`).join("");
+ $("stimInfo").textContent=u.stim.map(s=>`${s.hemi} ${s.group}${s.active?"*":""}: ${s.amp_ma} mA, ${s.rate_hz} Hz, ${s.pw_us} µs, ${s.contacts.map(c=>c.split("_").pop()).join("/")}`).join(" · ");
+ $("recs").innerHTML=u.recs.map(r=>{const isR=r.suggest.cond.startsWith("Ramp");return`<tr data-id="${r.id}"><td>${r.kind}<div class="muted">${r.start.slice(11,19)}</div></td><td>${r.channels.join(", ")}</td><td>${r.dur}</td><td>${r.ma?r.ma.join("–"):""}</td><td>${mini(r.mini)}</td>
+ <td><select class="cond">${CONDS.map(c=>`<option value="${c}" ${c===r.suggest.cond?"selected":""}>${label(c)}</option>`).join("")}</select></td>
+ <td><input class="task" list="tasks" size="9" value="${r.suggest.task}"></td><td><input type="checkbox" class="mv"></td>
+ <td><input class="eff" type="number" step="0.5" placeholder="mA" ${isR?"":"hidden"}> <input class="side" type="number" step="0.5" placeholder="mA" ${isR?"":"hidden"}> <input class="stype" size="10" ${isR?"":"hidden"}></td></tr>`}).join("");
+ document.querySelectorAll("#recs tr").forEach(tr=>{const c=tr.querySelector(".cond"),task=tr.querySelector(".task");c.onchange=()=>{const R=c.value.startsWith("Ramp");tr.querySelectorAll(".eff,.side,.stype").forEach(e=>e.hidden=!R);if(R)task.value="Ramping"};task.oninput=()=>{tr.querySelector(".mv").checked=/updrs|move|gang|gait|walk/i.test(task.value)}})}
+$("save").onclick=async()=>{const assign={};document.querySelectorAll("#recs tr").forEach(tr=>{const v=s=>tr.querySelector(s).value;assign[tr.dataset.id]={cond:v(".cond"),task:v(".task"),movement:tr.querySelector(".mv").checked,clin_eff:v(".eff"),clin_side:v(".side"),side_type:v(".stype")}});
+ const meta={};["ldopa_mg","ldopa_min","washout_h","dbs_min","examiner","note"].forEach(k=>meta[k]=$(k).value);
+ const ses=$("ses").value.replace(/[^A-Za-z0-9]/g,"");RES=await api("/api/save",{token:UP.token,sub:$("sub").value,ses,meta,assign,lang:L});showRes();loadCfg()};
+$("existing").onchange=async()=>{const v=$("existing").value;if(!v)return;const[s,e]=v.split("/");RES=await api(`/api/results?sub=${s}&ses=${e}&lang=${L}`);showRes()};
+async function refresh(){RES=await api(`/api/results?sub=${RES.sub}&ses=${RES.ses}&lang=${L}`);showRes()}
+const KEYS=[["beta_peak_f","peak","#3A3A3A"],["dbs_resp_f","dbs","#B0413E"],["med_resp_f","med","#2A9D9B"]];
+function showRes(){$("s3").hidden=false;const hs=$("hemis");hs.innerHTML="";
+ for(const[h,H]of Object.entries(RES.hemis)){const ref=(H.dbs_resp||H.beta_peak||{}).ch||Object.keys(H.channels)[0];
+  const d=document.createElement("div");d.className="card";const val=k=>{const o={beta_peak_f:H.beta_peak,dbs_resp_f:H.dbs_resp,med_resp_f:H.med_resp}[k];return o?o.f:""};
+  d.innerHTML=`<h2>${t(h)} · <select class="ch">${Object.keys(H.channels).map(c=>`<option ${c===ref?"selected":""}>${c}</option>`).join("")}</select></h2><svg class="plot"></svg>
+  <div class="vals">${KEYS.map(([k,l])=>`<span>${t(l)}</span><input type="number" step="0.5" data-k="${h}.${k}" value="${val(k)}"><button class="pick sec" data-k="${h}.${k}">◎</button>`).join("")}
+  <span>${t("gamma")}</span><input type="number" step="0.5" data-k="${h}.gamma_ma" value="${H.gamma?H.gamma.ma:0}"><span class="${H.gamma?"warn":"muted"}">${H.gamma?H.gamma.ch+" · "+H.gamma.f+" Hz":""}</span>
+  <span>${t("lower")}</span><input type="number" step="0.01" data-k="${h}.lower" value="${H.thresholds?H.thresholds.lower:""}"><span></span>
+  <span>${t("upper")}</span><input type="number" step="0.01" data-k="${h}.upper" value="${H.thresholds?H.thresholds.upper:""}"><span></span></div>
+  <p class="muted">${(H.artifacts||[]).join(" · ")}</p>`;hs.appendChild(d);
+  const draw=()=>{const c=d.querySelector(".ch").value,e=H.channels[c],ser=[];
+   for(const[k,sp]of Object.entries(e.cond))ser.push({f:sp.f,p:sp.p,c:COL[k][0],d:COL[k][1],w:2});
+   for(const rp of Object.values(e.ramp)){const mx=Math.max(...rp.amps,.5);rp.amps.forEach(a=>{const sp=rp.spectra[String(a)]||rp.spectra[a.toFixed(1)];if(sp)ser.push({f:sp.f,p:sp.p,c:rampCol(a/mx),w:1})})}
+   const mk=KEYS.map(([k,l,col])=>({x:d.querySelector(`input[data-k="${h}.${k}"]`).value,c:col,l:t(l).split(" (")[0]}));
+   plot(d.querySelector("svg"),ser,5,40,mk,f=>{const k=Object.keys(pick).find(x=>x.startsWith(h+".")&&pick[x]);if(k){d.querySelector(`input[data-k="${k}"]`).value=f;draw()}})};
+  d.querySelector(".ch").onchange=draw;d.querySelectorAll("input").forEach(i=>i.oninput=draw);
+  d.querySelectorAll(".pick").forEach(b=>b.onclick=()=>{Object.keys(pick).forEach(k=>pick[k]=false);document.querySelectorAll(".pick").forEach(x=>x.classList.remove("on"));pick[b.dataset.k]=true;b.classList.add("on")});
+  draw()}
+ $("pdf").src="/file?p="+encodeURIComponent(RES.pdf)+"&t="+Date.now()}
+$("apply").onclick=async()=>{const ov={};document.querySelectorAll("#hemis input[data-k]").forEach(i=>{const k=i.dataset.k,h=k[0],H=RES.hemis[h],w=k.slice(2);
+ const auto={beta_peak_f:H.beta_peak&&H.beta_peak.f,dbs_resp_f:H.dbs_resp&&H.dbs_resp.f,med_resp_f:H.med_resp&&H.med_resp.f,gamma_ma:H.gamma?H.gamma.ma:0,lower:H.thresholds&&H.thresholds.lower,upper:H.thresholds&&H.thresholds.upper}[w];
+ if(i.value!==""&&+i.value!==+auto)ov[k]=+i.value});RES=await api("/api/override",{sub:RES.sub,ses:RES.ses,lang:L,overrides:ov});showRes()};
+loadCfg();
+</script></body></html>

@@ -53,6 +53,9 @@ def cond_panel(ax, e, peak_f, lang, title, ylab=False):
     for cond, sp in e["move"].items():
         f, p = _arr(sp); m = (f >= 5) & (f <= 40)
         ax.semilogy(f[m], _sm(p)[m], color=MOVE[0], ls=MOVE[1], lw=1.2)
+    if e.get("med"):
+        ax.axvline(e["med"]["f"], color=COND["MedOnStimOff"][0], lw=0.9, ls=":")
+        ax.text(e["med"]["f"], 1.0, f" {fmt(e['med']['f'], lang)} Hz", color=COND["MedOnStimOff"][0], fontsize=6.5, va="top", transform=ax.get_xaxis_transform())
     base = e["cond"].get("MedOffStimOff")
     if base and peak_f:
         f, p = _arr(base); i = np.argmin(abs(f - peak_f)); y = _sm(p)[i]
@@ -111,7 +114,7 @@ def figures(res, out_dir, lang="de"):
         fig, axs = plt.subplots(1, len(chs), figsize=(3 * len(chs), 3), squeeze=False)
         pd = {}
         for ax, c in zip(axs[0], chs):
-            pk = H["channels"][c].get("peak_f")
+            pk = (H["channels"][c].get("peak") or {}).get("f")
             pd[f"ch_{c.replace('-', '_')}"] = cond_panel(ax, H["channels"][c], pk, lang, f"{hl} {c}", ax is axs[0][0])
         _save(fig, out, f"{stem}_desc-Conditions{h}_spectra", pd)
         g = H.get("gamma")
@@ -142,11 +145,11 @@ def pdf(res, path, lang, name):
               [c for c in H["channels"] if _ramp_of(H["channels"][c]) or H["channels"][c]["cond"]][:2]
         for i, c in enumerate(chs[:2]):
             e = H["channels"][c]
-            pk = (H.get("beta_peak") or {}).get("f") if (H.get("beta_peak") or {}).get("ch") == c else e.get("peak_f")
+            pk = (e.get("peak") or {}).get("f")
             cond_panel(fig.add_subplot(gs[r, i]), e, pk, lang, f"{hl} {c} · {t['cond']}", i == 0)
             rp = _ramp_of(e); ax2 = fig.add_subplot(gs[r, i + 2])
             if rp and rp["amps"]:
-                rf = (H["dbs_resp"]["f"] if (H.get("dbs_resp") or {}).get("ch") == c else (e.get("dbs") or {}).get("f"))
+                rf = (e.get("dbs") or {}).get("f")
                 ramp_panel(ax2, rp, rf, lang, f"{hl} {c} · {t['ramp']} 0–{fmt(max(rp['amps']), lang)} mA")
                 lvl = rp.get("level") or ""
                 foot.append(f"{hl} {c}: {t['level']} {lvl}, {rp['stim_hz']} Hz")
@@ -178,8 +181,8 @@ def pdf(res, path, lang, name):
                 gamma_panel(fig.add_subplot(sg[1]), rp, g, lang)
     hs = [Line2D([], [], color=c, ls=s, lw=1.3) for c, s in COND.values()] + [Line2D([], [], color=MOVE[0], ls=MOVE[1], lw=1.3)]
     fig.legend(hs, [cond_label(c, lang) for c in COND] + [t["move"]], loc="lower left", bbox_to_anchor=(0.035, 0.095), ncol=5, frameon=False, fontsize=6.8, handlelength=2.6)
-    fig.legend([Line2D([], [], color="#3A3A3A", marker="o", ls="", ms=4), Line2D([], [], color=RED, ls=":", lw=1)], [t["peak"], t["dbs"]],
-               loc="lower left", bbox_to_anchor=(0.035, 0.07), ncol=2, frameon=False, fontsize=6.8)
+    fig.legend([Line2D([], [], color="#3A3A3A", marker="o", ls="", ms=4), Line2D([], [], color=RED, ls=":", lw=1), Line2D([], [], color=COND["MedOnStimOff"][0], ls=":", lw=1)], [t["peak"], t["dbs"], t["med"]],
+               loc="lower left", bbox_to_anchor=(0.035, 0.07), ncol=3, frameon=False, fontsize=6.8)
     mx = max([max(_ramp_of(e)["amps"]) for H in res["hemis"].values() for e in H["channels"].values() if _ramp_of(e) and _ramp_of(e)["amps"]] or [4])
     cax = fig.add_axes([0.80, 0.125, 0.17, 0.008]); fig.text(0.80, 0.145, f"{t['ramp']} (mA)", fontsize=6.5, color=INK)
     cb = fig.colorbar(plt.cm.ScalarMappable(cmap=RAMP, norm=plt.Normalize(0, mx)), cax=cax, orientation="horizontal")

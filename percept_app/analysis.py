@@ -113,3 +113,29 @@ def resp_freq(f, p_ref, p_eff, lo=SEARCH[0] + 2, hi=SEARCH[1]):
     b = (f >= lo) & (f <= hi)
     i = np.argmin(np.where(b, d, np.inf))
     return float(f[i]), float(d[i])
+
+
+def _resid(f, p):
+    m = ((f >= 3) & (f <= 7)) | ((f >= 40) & (f <= 47))
+    c = np.polyfit(np.log10(f[m]), np.log10(p[m]), 1)
+    r = np.full_like(p, -np.inf); ok = f > 0
+    r[ok] = np.log10(p[ok]) - np.polyval(c, np.log10(f[ok]))
+    return np.convolve(r, np.ones(3) / 3, "same")
+
+
+def periodic_peaks(f, p, lo, hi, min_res=0.1):
+    """Lokale Maxima über dem 1/f-Fit (>= ~1 dB), nicht am Bandrand."""
+    r = _resid(f, p); out = []
+    for i in range(1, len(f) - 1):
+        if lo < f[i] < hi and r[i] >= min_res and r[i] >= r[i - 1] and r[i] > r[i + 1]:
+            out.append((float(f[i]), float(r[i])))
+    return out
+
+
+def residual_at(f, p, fx):
+    return float(_resid(f, p)[np.argmin(abs(f - fx))])
+
+
+def db_at(f, pref, peff, fx, half=1.5):
+    b = (f >= fx - half) & (f <= fx + half)
+    return float(10 * np.log10(peff[b].mean() / pref[b].mean()))

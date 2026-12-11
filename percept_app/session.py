@@ -43,6 +43,7 @@ def analyze(root, sub, ses, overrides=None):
     res_path = out_dir / f"{sub}_ses-{ses}_results.json"
     old = json.loads(res_path.read_text(encoding="utf-8")) if res_path.exists() else {}
     ov = dict(old.get("overrides", {})); ov.update(overrides or {})
+    ov = {k: v for k, v in ov.items() if v is not None and "." not in k or (v is not None and k.split(".", 1)[1] in ("gamma_ma", "lower", "upper"))}
     hemis = {}
     notes = []
 
@@ -128,65 +129,77 @@ def analyze(root, sub, ses, overrides=None):
                     a = max(rp["amps"]); e["cond"][f"{med}StimOn"] = dict(rp["spectra"][str(a)], src=f"Ramping {a} mA")
                 if f"{med}StimOff" not in e["cond"] and 0.0 in rp["amps"]:
                     e["cond"][f"{med}StimOff"] = dict(rp["spectra"]["0.0"], src="Ramping 0 mA")
-    # Detektionen je Hemisphäre
+    # Detektionen je Kanal (nur echte Peaks über dem 1/f-Anteil), dann bestes Kanal je Hemisphäre
+    def arr(sp):
+        return np.array(sp["f"]), np.array(sp["p"])
+
+    def pick(f, pref, peff, fx=None):
+        """Peak der Referenz mit stärkster Abnahme; fx = manuell gesetzte Frequenz."""
+        if fx is not None:
+            return {"f": fx, "db": round(A.db_at(f, pref, peff, fx), 1), "manual": True}
+        cands = A.periodic_peaks(f, pref, *A.SEARCH)
+        if not cands:
+            return None
+        best = min(cands, key=lambda c: A.db_at(f, pref, peff, c[0]))
+        db = A.db_at(f, pref, peff, best[0])
+        return {"f": best[0], "db": round(db, 1)} if db <= -3 else None
+
     for h, H in hemis.items():
-        chs = H["channels"]
-        cand = {c: e["survey"].get("MedOffStimOff") or e["cond"].get("MedOffStimOff") for c, e in chs.items()}
-        cand = {c: v for c, v in cand.items() if v}
-        if cand:
-            pk = {c: A.periodic_peak(np.array(v["f"]), np.array(v["p"])) for c, v in cand.items()}
-            c = max(pk, key=lambda k: pk[k][1]); H["beta_peak"] = {"ch": c, "f": pk[c][0]}
-            for cc, (ff, _) in pk.items():
-                chs[cc]["peak_f"] = ff
-        best = None
-        for c, e in chs.items():
+        for c, e in H["channels"].items():
+            o = {k: ov.get(f"{h}|{c}|{k}") for k in ("peak", "dbs", "med")}
+            o = {k: (None if v in (None, "") else float(v)) for k, v in o.items()}
+            disc = {k for k, v in o.items() if v == 0}
+            base = e["survey"].get("MedOffStimOff") or e["cond"].get("MedOffStimOff")
+            e["peak"] = e["dbs"] = e["med"] = None
+            if base and "peak" not in disc:
+                f, p = arr(base)
+                if o["peak"]:
+                    e["peak"] = {"f": o["peak"], "res": A.residual_at(f, p, o["peak"]), "manual": True}
+                else:
+                    pk = A.periodic_peaks(f, p, *A.BETA)
+                    if pk:
+                        bf, br = max(pk, key=lambda x: x[1]); e["peak"] = {"f": bf, "res": br}
             rp = e["ramp"].get("RampMedOff") or e["ramp"].get("RampMedOn")
-            if rp and len(rp["amps"]) >= 2:
-                lo = min(rp["amps"]); eff = rp["clin"].get("clin_eff")
-                hi = min(rp["amps"], key=lambda a: abs(a - float(eff))) if eff not in (None, "") else max(rp["amps"])
-                if hi == lo:
-                    hi = max(rp["amps"])
-                f = np.array(rp["spectra"][str(lo)]["f"])
-                fr, db = A.resp_freq(f, np.array(rp["spectra"][str(lo)]["p"]), np.array(rp["spectra"][str(hi)]["p"]))
-                e["dbs"] = {"f": fr, "db": round(db, 1)}
-                if best is None or db < best["db"]:
-                    best = {"ch": c, "f": fr, "db": round(db, 1), "from": lo, "to": hi}
-            elif "MedOffStimOff" in e["cond"] and "MedOffStimOn" in e["cond"] and not e["cond"]["MedOffStimOn"]["src"].startswith("Ramp"):
-                a, b = e["cond"]["MedOffStimOff"], e["cond"]["MedOffStimOn"]
-                fr, db = A.resp_freq(np.array(a["f"]), np.array(a["p"]), np.array(b["p"]))
-                if best is None or db < best["db"]:
-                    best = {"ch": c, "f": fr, "db": round(db, 1)}
-        H["dbs_resp"] = best
-        med = None
-        for c, e in chs.items():
-            for st in ("StimOff", "StimOn"):
-                a, b = e["cond"].get("MedOff" + st), e["cond"].get("MedOn" + st)
-                if a and b:
-                    fr, db = A.resp_freq(np.array(a["f"]), np.array(a["p"]), np.array(b["p"]))
-                    if med is None or db < med["db"]:
-                        med = {"ch": c, "f": fr, "db": round(db, 1), "stim": st}
-                    break
-        H["med_resp"] = med
+            if "dbs" not in disc:
+                if rp and len(rp["amps"]) >= 2:
+                    lo = min(rp["amps"]); eff = rp["clin"].get("clin_eff")
+                    hi = min(rp["amps"], key=lambda a: abs(a - float(eff))) if eff not in (None, "") else max(rp["amps"])
+                    hi = max(rp["amps"]) if hi == lo else hi
+                    f, p0 = arr(rp["spectra"][str(lo)]); _, p1 = arr(rp["spectra"][str(hi)])
+                    e["dbs"] = pick(f, p0, p1, o["dbs"] or None)
+                    if e["dbs"]:
+                        e["dbs"].update({"from": lo, "to": hi})
+                elif "MedOffStimOff" in e["cond"] and "MedOffStimOn" in e["cond"]:
+                    f, p0 = arr(e["cond"]["MedOffStimOff"]); _, p1 = arr(e["cond"]["MedOffStimOn"])
+                    e["dbs"] = pick(f, p0, p1, o["dbs"] or None)
+            if "med" not in disc:
+                for st in ("StimOff", "StimOn"):
+                    a_, b_ = e["cond"].get("MedOff" + st), e["cond"].get("MedOn" + st)
+                    if a_ and b_ and not (a_["src"].startswith("Ramp") or b_["src"].startswith("Ramp")):
+                        f, p0 = arr(a_); _, p1 = arr(b_)
+                        e["med"] = pick(f, p0, p1, o["med"] or None)
+                        if e["med"]:
+                            e["med"]["stim"] = st
+                        break
+        def best(key, score):
+            items = [(c, e[key]) for c, e in H["channels"].items() if e.get(key)]
+            if not items:
+                return None
+            c, v = (max if score == "max" else min)(items, key=lambda x: x[1]["res" if key == "peak" else "db"])
+            return dict(v, ch=c)
+        H["beta_peak"] = best("peak", "max"); H["dbs_resp"] = best("dbs", "min"); H["med_resp"] = best("med", "min")
         g = None
-        for c, e in chs.items():
+        for c, e in H["channels"].items():
             for k, rp in e["ramp"].items():
                 hits = [a for a in rp["amps"] if rp["gamma_db"].get(str(a), 0) >= 6]
                 if hits:
                     first = min(hits)
                     if g is None or first < g["ma"]:
                         g = {"ch": c, "ma": first, "f": rp["stim_hz"] / 2, "db": round(rp["gamma_db"][str(max(hits))], 1), "cond": k}
+        gm = ov.get(f"{h}.gamma_ma")
+        if gm not in (None, ""):
+            g = dict(g or {"ch": next(iter(H["channels"])), "f": 62.5}, ma=float(gm), manual=True) if float(gm) > 0 else None
         H["gamma"] = g
-    # manuelle Korrekturen
-    for key, val in ov.items():
-        h, what = key.split(".", 1)
-        if h not in hemis or val in (None, ""):
-            continue
-        H = hemis[h]; val = float(val)
-        tgt = {"beta_peak_f": "beta_peak", "dbs_resp_f": "dbs_resp", "med_resp_f": "med_resp"}.get(what)
-        if tgt:
-            H[tgt] = dict(H.get(tgt) or {"ch": next(iter(H["channels"]))}, f=val, manual=True)
-        elif what == "gamma_ma":
-            H["gamma"] = dict(H.get("gamma") or {"ch": next(iter(H["channels"])), "f": 62.5}, ma=val, manual=True) if val > 0 else None
     # Beta-Amplituden und Schwellen bei DBS-responsiver Frequenz
     for h, H in hemis.items():
         ref = H.get("dbs_resp") or H.get("beta_peak")

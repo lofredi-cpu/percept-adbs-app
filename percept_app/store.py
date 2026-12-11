@@ -145,10 +145,13 @@ def save_session(root, raw_bytes, src_name, d, recs, assign, sub, ses, meta):
         np.savez_compressed(cache / f"{base}.npz", data=r["data"], fs=r["fs"], names=np.array(names),
                             ma=r["ma"] if r["ma"] is not None else np.array([]), kind=r["kind"], cond=cond, task=task,
                             movement=bool(a.get("movement")), meta=json.dumps(r["meta"]), lfp=json.dumps(r.get("lfp", {})),
-                            clin=json.dumps({k: a.get(k) for k in ("clin_eff", "clin_side", "side_type")}))
+                            clin=json.dumps({k: a.get(k) for k in ("clin_eff", "clin_side", "side_type")}), condmeta=json.dumps(meta))
         written.append(base)
-    (cache / "device.json").write_text(json.dumps({"status": devst, "stim": stim, "implant": info["implant"],
-                                                     "session": info["session"], "meta": meta}), encoding="utf-8")
+    dj = cache / "device.json"
+    old = json.loads(dj.read_text(encoding="utf-8")) if dj.exists() else {}
+    status = dict(old.get("status", {})); status.update(devst)
+    dj.write_text(json.dumps({"status": status, "stim": stim, "implant": info["implant"],
+                              "session": min(filter(None, [old.get("session"), info["session"]]))}), encoding="utf-8")
     # Datensatz-Dateien
     dd = root / "dataset_description.json"
     if not dd.exists():

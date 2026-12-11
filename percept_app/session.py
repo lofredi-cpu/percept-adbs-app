@@ -15,7 +15,8 @@ def _load_cache(folder):
         recs.append({"base": p.stem, "data": z["data"], "fs": float(z["fs"]), "names": [str(n) for n in z["names"]],
                      "ma": z["ma"] if z["ma"].size else None, "kind": str(z["kind"]), "cond": str(z["cond"]),
                      "task": str(z["task"]), "movement": bool(z["movement"]), "meta": json.loads(str(z["meta"])),
-                     "lfp": json.loads(str(z["lfp"])), "clin": json.loads(str(z["clin"]))})
+                     "lfp": json.loads(str(z["lfp"])), "clin": json.loads(str(z["clin"])),
+                     "condmeta": json.loads(str(z["condmeta"])) if "condmeta" in z.files else {}})
     return recs
 
 
@@ -232,7 +233,8 @@ def analyze(root, sub, ses, overrides=None):
     except Exception:
         weeks = None
     res = {"sub": sub, "ses": ses, "date": sess[:10], "implant": impl[:10], "weeks": weeks, "available": conds_avail,
-           "hemis": hemis, "stim": dev.get("stim", []), "meta": dev.get("meta", {}), "overrides": ov,
+           "hemis": hemis, "stim": dev.get("stim", []),
+           "meta": {r["cond"]: {k: v for k, v in r["condmeta"].items() if v not in (None, "") and k not in ("examiner", "note")} for r in recs if any(v not in (None, "") for k, v in r["condmeta"].items() if k not in ("examiner", "note"))}, "overrides": ov,
            "created": dt.datetime.now().isoformat(timespec="seconds")}
     res_path.write_text(json.dumps(res), encoding="utf-8")
     return res

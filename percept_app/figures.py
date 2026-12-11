@@ -189,7 +189,7 @@ def pdf(res, path, lang, name):
     cb.ax.tick_params(labelsize=5.5, length=2); cb.outline.set_visible(False)
     stim = "; ".join(f"{s['hemi']} {s['group']}{'*' if s['active'] else ''}: {s['amp_ma']} mA, {s['rate_hz']} Hz, {s['pw_us']} µs, {'/'.join(x.split('_')[-1] for x in s['contacts'])}" for s in res.get("stim", []))
     meta = res.get("meta", {})
-    mtxt = ", ".join(f"{t.get(k, k)}: {v}" for k, v in meta.items() if v not in (None, ""))
+    mtxt = "; ".join(f"{cond_label(c, lang)}: " + ", ".join(f"{t.get(k, k)} {v}" for k, v in m.items()) for c, m in meta.items() if isinstance(m, dict) and m)
     fig.text(0.04, 0.06, "  ·  ".join(foot), fontsize=5.6, color=QUIET)
     fig.text(0.04, 0.045, (f"{t['stim']}: {stim}" + (f"   ·   {mtxt}" if mtxt else ""))[:260], fontsize=5.6, color=QUIET)
     fig.text(0.04, 0.03, t["bunit"] + " " + t["meth"] + f" percept-app · {res['created'][:10]}", fontsize=5.6, color=QUIET)

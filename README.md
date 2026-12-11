@@ -10,7 +10,7 @@ Lädt Medtronic-Percept-JSON-Dateien, pseudonymisiert sie, speichert BIDS-konfor
 Der erste Start dauert 10–20 s (die exe entpackt sich).
 
 ## Ablauf
-1. **JSON laden** – per Ziehen oder Auswahl.
+1. **JSON laden** – eine oder mehrere Dateien auf einmal, per Ziehen oder Auswahl. L-Dopa- und DBS-Zeiten werden pro Datei eingetragen.
 2. **Patientin, Zeitpunkt, Konditionen** – Patientin wird über die Seriennummer erkannt, Zeitpunkt aus dem Implantationsdatum vorgeschlagen. Pro Aufnahme Kondition, Aufgabe (frei), Bewegung und beim Ramping die klinischen Schwellen eintragen. *Speichern und auswerten.*
 3. **Prüfen und korrigieren** – Werte per Klick ins Spektrum oder als Zahl ändern, *Übernehmen*. Die PDF zeigt nur den gültigen Wert als Markierung.
 

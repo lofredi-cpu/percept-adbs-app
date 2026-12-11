@@ -100,8 +100,10 @@ class H(BaseHTTPRequestHandler):
                               "start": r["start"], "ma": None if r["ma"] is None else [float(r["ma"].min()), float(r["ma"].max())],
                               "level": r["meta"].get("level"), "suggest": r["suggest"], "mini": mini(r)} for r in recs]})
             if u.path == "/api/save":
-                b = json.loads(self._body()); raw, name, d, recs = UPLOADS[b["token"]]; root = cfg()["root"]
-                S.save_session(root, raw, name, d, recs, b["assign"], b["sub"], b["ses"], b.get("meta", {}))
+                b = json.loads(self._body()); root = cfg()["root"]
+                for fdesc in b.get("files") or [{"token": b["token"], "assign": b["assign"], "meta": b.get("meta", {})}]:
+                    raw, name, d, recs = UPLOADS[fdesc["token"]]
+                    S.save_session(root, raw, name, d, recs, fdesc["assign"], b["sub"], b["ses"], fdesc.get("meta", {}))
                 return self._send(200, build(root, b["sub"], b["ses"], b.get("lang", "de")))
             if u.path == "/api/override":
                 b = json.loads(self._body()); root = cfg()["root"]

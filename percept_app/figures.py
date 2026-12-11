@@ -9,6 +9,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import NullFormatter, LogLocator
 from scipy.io import savemat
 from .i18n import T, fmt, cond_label, art_lines, date
+from . import __version__
 
 INK, QUIET, RED, DARKRED = "#2E2E2E", "#7A7A7A", "#B0413E", "#7A1F2B"
 COND = {"MedOffStimOff": ("#3A3A3A", "-"), "MedOffStimOn": ("#2B5C8A", "--"), "MedOnStimOff": ("#2A9D9B", "-"), "MedOnStimOn": (RED, "--")}
@@ -192,6 +193,6 @@ def pdf(res, path, lang, name):
     mtxt = "; ".join(f"{cond_label(c, lang)}: " + ", ".join(f"{t.get(k, k)} {v}" for k, v in m.items()) for c, m in meta.items() if isinstance(m, dict) and m)
     fig.text(0.04, 0.06, "  ·  ".join(foot), fontsize=5.6, color=QUIET)
     fig.text(0.04, 0.045, (f"{t['stim']}: {stim}" + (f"   ·   {mtxt}" if mtxt else ""))[:260], fontsize=5.6, color=QUIET)
-    fig.text(0.04, 0.03, t["bunit"] + " " + t["meth"] + f" percept-app · {res['created'][:10]}", fontsize=5.6, color=QUIET)
+    fig.text(0.04, 0.03, t["bunit"] + " " + t["meth"] + f" percept-app v{__version__} · {res['created'][:10]}", fontsize=5.6, color=QUIET)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path); plt.close(fig)
